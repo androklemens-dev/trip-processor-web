@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Otomasi Pendataan Perjalanan</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #ee4d2d;
+      --primary-dark: #d73211;
+      --border: #e5e7eb;
+      --ok: #059669;
+      --blue: #2563eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+    .tab {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .dropzone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 28px 16px;
+      text-align: center;
+      background: #f8fafc;
+      cursor: pointer;
+    }
+    .dropzone.drag { border-color: var(--primary); background: #fff5f2; }
+    textarea {
+      width: 100%;
+      min-height: 120px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, monospace;
+      font-size: 0.85rem;
+    }
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-blue { background: var(--blue); color: #fff; }
+    .btn-ok { background: var(--ok); color: #fff; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .stat-label { color: var(--muted); font-size: 0.82rem; }
+    .stat-value { font-size: 1.55rem; font-weight: 700; margin-top: 6px; }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .toolbar-left, .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input[type="text"], select {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.9rem;
+      background: #fff;
+    }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+    th { background: #f8fafc; position: sticky; top: 0; font-weight: 600; }
+    td.num, th.num { text-align: right; }
+    .ai-box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 10px;
+      padding: 12px 14px;
+      white-space: pre-wrap;
+      line-height: 1.5;
+      font-size: 0.9rem;
+      display: none;
+      margin-top: 12px;
+    }
+    .status { font-size: 0.85rem; color: var(--muted); margin-top: 8px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Otomasi Pendataan Perjalanan</h1>
+        <div class="subtitle">Unggah file CSV/Excel mentah atau ekstrak teks mentah dengan Ollama AI</div>
+      </div>
+      <div id="lastUpdate" class="subtitle"></div>
+    </header>
+
+    <div class="panel">
+      <div class="tabs">
+        <button class="tab active" data-tab="upload">Upload CSV / Excel</button>
+        <button class="tab" data-tab="text">Paste Teks Mentah (AI Ollama)</button>
+      </div>
+
+      <div id="tab-upload">
+        <div id="dropzone" class="dropzone">
+          <strong>Klik atau seret file .csv / .xlsx / .xls ke sini</strong>
+          <div class="subtitle" style="margin-top:6px;">Otomatis membaca Trip, Inbound(TO), Outbound(TO), dan Jumlah Barang</div>
+          <input id="fileInput" type="file" accept=".csv,.xlsx,.xls" class="hidden" />
+        </div>
+      </div>
+
+      <div id="tab-text" class="hidden">
+        <textarea id="rawTextInput" placeholder="Tempel teks log perjalanan mentah di sini..."></textarea>
+        <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+          <button id="extractBtn" class="btn btn-primary">Ekstrak dengan AI Ollama</button>
+          <span id="extractStatus" class="status" style="margin:0;"></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-label">Total Trip</div>
+        <div id="statTrips" class="stat-value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Inbound</div>
+        <div id="statInbound" class="stat-value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Outbound</div>
+        <div id="statOutbound" class="stat-value">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Jumlah Barang</div>
+        <div id="statItems" class="stat-value">0</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="toolbar">
+        <div class="toolbar-left">
+          <select id="stationFilter">
+            <option value="">Semua Station</option>
+          </select>
+          <input id="searchInput" type="text" placeholder="Cari Trip / Rute / Plat / Driver..." />
+        </div>
+        <div class="toolbar-right">
+          <button id="analyzeBtn" class="btn btn-blue" disabled>Analisis AI (Ollama)</button>
+          <button id="downloadBtn" class="btn btn-ok" disabled>Download Excel (.xlsx)</button>
+        </div>
+      </div>
+
+      <div id="aiBox" class="ai-box"></div>
+      <div id="tableStatus" class="status">Belum ada data yang diunggah.</div>
+
+      <div class="table-wrap" style="margin-top:10px;">
+        <table id="dataTable">
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>LH Trip Number</th>
+              <th>LH Trip Name</th>
+              <th>Vehicle Type</th>
+              <th>Vehicle Plate Number</th>
+              <th>Driver</th>
+              <th>Actual Arrival Time</th>
+              <th>Unsealed time</th>
+              <th class="num">Inbound(TO)</th>
+              <th class="num">Outbound(TO)</th>
+              <th class="num">Jumlah Barang</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let allRows = [];
+    let filteredRows = [];
+
+    const tabs = document.querySelectorAll('.tab');
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const stationFilter = document.getElementById('stationFilter');
+    const searchInput = document.getElementById('searchInput');
+    const tableBody = document.getElementById('tableBody');
+    const tableStatus = document.getElementById('tableStatus');
+    const analyzeBtn = document.getElementById('analyzeBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const extractBtn = document.getElementById('extractBtn');
+    const extractStatus = document.getElementById('extractStatus');
+    const aiBox = document.getElementById('aiBox');
+
+    tabs.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabs.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-upload').classList.toggle('hidden', btn.dataset.tab !== 'upload');
+        document.getElementById('tab-text').classList.toggle('hidden', btn.dataset.tab !== 'text');
+      });
+    });
+
+    const parseNum = (val) => {
+      if (val === null || val === undefined || val === '') return 0;
+      const cleaned = String(val).replace(/^'+/, '').replace(/,/g, '').trim();
+      const num = Number(cleaned);
+      return Number.isFinite(num) ? num : 0;
+    };
+
+    const cleanText = (val) => {
+      if (val === null || val === undefined) return '-';
+      const s = String(val).replace(/^'+/, '').trim();
+      return s === '' ? '-' : s;
+    };
+
+    const pick = (obj, keys) => {
+      for (const k of keys) {
+        if (obj[k] !== undefined && obj[k] !== '') return obj[k];
+      }
+      const lowerMap = Object.fromEntries(Object.entries(obj).map(([k, v]) => [k.toLowerCase().trim(), v]));
+      for (const k of keys) {
+        const lk = k.toLowerCase().trim();
+        if (lowerMap[lk] !== undefined && lowerMap[lk] !== '') return lowerMap[lk];
+      }
+      return '';
+    };
+
+    function formatWIB(date = new Date()) {
+      const pad = (n) => String(n).padStart(2, '0');
+      const d = new Date(date.toLocaleString('en-US', { timeZone: 'Asia/Jakarta' }));
+      return `${pad(d.getDate())}-${pad(d.getMonth() + 1)}-${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())} WIB`;
+    }
+
+    function normalizeRows(rawRows) {
+      return rawRows.map(r => {
+        const inbound = parseNum(pick(r, ['Inbound(TO)', 'Inbound (TO)', 'Inbound', 'IB', 'Qty Inbound']));
+        const outbound = parseNum(pick(r, ['Outbound(TO)', 'Outbound (TO)', 'Outbound', 'OB', 'Qty Outbound']));
+        const explicitQty = pick(r, ['Jumlah Barang', 'Total Barang', 'Total Qty', 'Qty', 'Total(TO)', 'Jumlah']);
+        const totalItems = explicitQty !== '' ? parseNum(explicitQty) : (inbound + outbound);
+
+        return {
+          station: cleanText(pick(r, ['Station Name', 'Station', 'Hub', 'Lokasi'])),
+          tripNumber: cleanText(pick(r, ['LH Trip Number', 'Trip Number', 'No Trip'])),
+          tripName: cleanText(pick(r, ['LH Trip Name', 'Trip Name', 'Rute', 'Route'])),
+          vehicleType: cleanText(pick(r, ['Vehicle Type', 'Armada', 'Tipe Kendaraan'])),
+          plate: cleanText(pick(r, ['Vehicle Plate Number', 'Plate Number', 'Nopol', 'Plat'])),
+          driver: cleanText(pick(r, ['Driver', 'Nama Driver', 'Supir'])),
+          arrival: cleanText(pick(r, ['Actual Arrival Time', 'Arrival Time', 'Jam Tiba'])),
+          unsealed: cleanText(pick(r, ['Unsealed time', 'Unsealed Time', 'Jam Unseal'])),
+          inbound,
+          outbound,
+          totalItems
+        };
+      });
+    }
+
+    function populateStationFilter() {
+      const stations = [...new Set(allRows.map(r => r.station).filter(s => s && s !== '-'))].sort();
+      stationFilter.replaceChildren(new Option('Semua Station', ''));
+      stations.forEach(station => {
+        stationFilter.add(new Option(station, station));
+      });
+      if (stations.includes('Cakung EDC')) {
+        stationFilter.value = 'Cakung EDC';
+      }
+    }
+
+    function applyFilterAndRender() {
+      const st = stationFilter.value;
+      const q = searchInput.value.trim().toLowerCase();
+
+      filteredRows = allRows.filter(r => {
+        if (st && r.station !== st) return false;
+        if (!q) return true;
+        return [r.tripNumber, r.tripName, r.vehicleType, r.plate, r.driver, r.station]
+          .some(v => v.toLowerCase().includes(q));
+      });
+
+      const totalInbound = filteredRows.reduce((a, b) => a + b.inbound, 0);
+      const totalOutbound = filteredRows.reduce((a, b) => a + b.outbound, 0);
+      const totalItems = filteredRows.reduce((a, b) => a + b.totalItems, 0);
+
+      document.getElementById('statTrips').textContent = filteredRows.length.toLocaleString('id-ID');
+      document.getElementById('statInbound').textContent = totalInbound.toLocaleString('id-ID');
+      document.getElementById('statOutbound').textContent = totalOutbound.toLocaleString('id-ID');
+      document.getElementById('statItems').textContent = totalItems.toLocaleString('id-ID');
+
+      tableBody.innerHTML = filteredRows.map((r, i) => `
+        <tr>
+          <td>${i + 1}</td>
+          <td>${escapeHtml(r.tripNumber)}</td>
+          <td>${escapeHtml(r.tripName)}</td>
+          <td>${escapeHtml(r.vehicleType)}</td>
+          <td>${escapeHtml(r.plate)}</td>
+          <td>${escapeHtml(r.driver)}</td>
+          <td>${escapeHtml(r.arrival)}</td>
+          <td>${escapeHtml(r.unsealed)}</td>
+          <td class="num">${r.inbound.toLocaleString('id-ID')}</td>
+          <td class="num">${r.outbound.toLocaleString('id-ID')}</td>
+          <td class="num"><strong>${r.totalItems.toLocaleString('id-ID')}</strong></td>
+        </tr>
+      `).join('');
+
+      const hasData = filteredRows.length > 0;
+      analyzeBtn.disabled = !hasData;
+      downloadBtn.disabled = !hasData;
+      tableStatus.textContent = hasData
+        ? `Menampilkan ${filteredRows.length} dari ${allRows.length} baris data.`
+        : 'Tidak ada data yang cocok dengan filter.';
+      document.getElementById('lastUpdate').textContent = `Update: ${formatWIB()}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function handleFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const wb = XLSX.read(e.target.result, { type: 'array' });
+          const firstSheet = wb.SheetNames[0];
+          if (!firstSheet) throw new Error('File tidak memiliki sheet yang dapat dibaca.');
+          const json = XLSX.utils.sheet_to_json(wb.Sheets[firstSheet], { defval: '' });
+          allRows = normalizeRows(json);
+          aiBox.style.display = 'none';
+          populateStationFilter();
+          applyFilterAndRender();
+        } catch (err) {
+          tableStatus.textContent = `Gagal membaca file: ${err.message}`;
+        }
+      };
+      reader.onerror = () => {
+        tableStatus.textContent = 'Gagal membaca file yang dipilih.';
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => e.target.files[0] && handleFile(e.target.files[0]));
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('drag'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('drag');
+      if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+    });
+
+    stationFilter.addEventListener('change', applyFilterAndRender);
+    searchInput.addEventListener('input', applyFilterAndRender);
+
+    extractBtn.addEventListener('click', async () => {
+      const rawText = document.getElementById('rawTextInput').value.trim();
+      if (!rawText) return alert('Tempel teks mentah terlebih dahulu.');
+      extractBtn.disabled = true;
+      extractStatus.textContent = 'Memproses dengan AI Ollama...';
+      try {
+        const res = await fetch('/api/process', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'extract', rawText })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Gagal mengekstrak data.');
+        allRows = normalizeRows(data.rows || []);
+        populateStationFilter();
+        applyFilterAndRender();
+        extractStatus.textContent = `Selesai! ${allRows.length} baris berhasil diekstrak.`;
+      } catch (err) {
+        extractStatus.textContent = `Error: ${err.message}`;
+      } finally {
+        extractBtn.disabled = false;
+      }
+    });
+
+    analyzeBtn.addEventListener('click', async () => {
+      analyzeBtn.disabled = true;
+      aiBox.style.display = 'block';
+      aiBox.textContent = 'Sedang menganalisis data dengan AI Ollama...';
+      try {
+        const summary = {
+          station: stationFilter.value || 'Semua Station',
+          totalTrip: filteredRows.length,
+          totalInbound: filteredRows.reduce((a, b) => a + b.inbound, 0),
+          totalOutbound: filteredRows.reduce((a, b) => a + b.outbound, 0),
+          totalJumlahBarang: filteredRows.reduce((a, b) => a + b.totalItems, 0),
+          tripTanpaUnseal: filteredRows.filter(r => r.unsealed === '-').length
+        };
+        const res = await fetch('/api/process', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: 'analyze', summary, sampleRows: filteredRows.slice(0, 15) })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Gagal menganalisis data.');
+        aiBox.textContent = data.insight || 'Tidak ada ringkasan.';
+      } catch (err) {
+        aiBox.textContent = `Error: ${err.message}`;
+      } finally {
+        analyzeBtn.disabled = false;
+      }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      const sheetData = [
+        [`Update: ${formatWIB()}`],
+        [
+          'LH Trip Number', 'LH Trip Name', 'Vehicle Type', 'Vehicle Plate Number',
+          'Driver', 'Actual Arrival Time', 'Unsealed time',
+          'Inbound(TO)', 'Outbound(TO)', 'Jumlah Barang'
+        ],
+        ...filteredRows.map(r => [
+          r.tripNumber, r.tripName, r.vehicleType, r.plate,
+          r.driver, r.arrival, r.unsealed,
+          r.inbound, r.outbound, r.totalItems
+        ])
+      ];
+
+      const ws = XLSX.utils.aoa_to_sheet(sheetData);
+      const wb = XLSX.utils.book_new();
+      const sheetName = (stationFilter.value || 'Data Perjalanan').slice(0, 31);
+      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      XLSX.writeFile(wb, `Data_Perjalanan_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    });
+  </script>
+</body>
+</html>
